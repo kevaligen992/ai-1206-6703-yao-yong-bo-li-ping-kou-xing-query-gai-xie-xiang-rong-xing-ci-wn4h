@@ -1,0 +1,14 @@
+[build-system]
+requires = []
+build-backend = ""
+
+[project]
+name = "glass-vial-query"
+version = "1.0.0"
+description = "Pharmaceutical glass vial neck finish query rewriting and chemical compatibility dictionary hot-activation engine"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+gvq-cli = "glass_vial_query.cli:main"

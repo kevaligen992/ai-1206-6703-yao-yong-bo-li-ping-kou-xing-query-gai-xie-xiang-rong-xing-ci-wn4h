@@ -1,0 +1,83 @@
+{
+  "normal_queries": [
+    {
+      "query_id": "Q-NORM-001",
+      "raw_query": "2R 5.0中硼硅管制西林瓶 13mm钳口 pH8.5 冻干粉针",
+      "drug_ph": "8.5",
+      "lyophilization": true,
+      "autoclave_121c": true,
+      "requested_stopper_mm": 13,
+      "candidate_logits": [3.6, 2.2, 0.8, -0.4]
+    },
+    {
+      "query_id": "Q-NORM-002",
+      "raw_query": "20ml西林瓶 中性硼硅 20mm压盖 pH6.8 121℃灭菌",
+      "drug_ph": "6.8",
+      "lyophilization": false,
+      "autoclave_121c": true,
+      "requested_stopper_mm": 20,
+      "candidate_logits": [4.1, 2.9, 1.1, 0.2]
+    },
+    {
+      "query_id": "Q-NORM-003",
+      "raw_query": "10R USP Type I 管制注射剂瓶 20mm压盖 pH9.4",
+      "drug_ph": "9.4",
+      "lyophilization": true,
+      "autoclave_121c": true,
+      "requested_stopper_mm": 20,
+      "candidate_logits": [3.8, 1.9, 0.4, -0.9]
+    }
+  ],
+  "degraded_queries": [
+    {
+      "query_id": "Q-DEG-BOM-FULLWIDTH",
+      "raw_query": "\ufeff🧪２０ｍｌ\u200b中硼硅西林瓶 ２０ｍｍ压盖 ｐＨ9.2 冻干",
+      "drug_ph": "9.2",
+      "lyophilization": true,
+      "autoclave_121c": true,
+      "requested_stopper_mm": 20,
+      "candidate_logits": [4.4, 2.1, 0.5, -1.2],
+      "note": "UTF-8 BOM + Emoji + fullwidth alphanumeric + zero-width space inside query"
+    },
+    {
+      "query_id": "Q-DEG-DELAM-DOWNGRADE",
+      "raw_query": "2R 5.0中硼硅 13mm钳口 替换低硼硅 强碱pH9.8",
+      "drug_ph": "9.8",
+      "lyophilization": true,
+      "autoclave_121c": true,
+      "requested_stopper_mm": 13,
+      "candidate_logits": [3.5, 2.7, 1.2, 0.1],
+      "note": "Attempts downgrade from Class 1 borosilicate to Class 2 under alkaline pH"
+    },
+    {
+      "query_id": "Q-DEG-DIAMETER-MISMATCH",
+      "raw_query": "2R 5.0中硼硅西林瓶 20mm压盖 pH7.0",
+      "drug_ph": "7.0",
+      "lyophilization": false,
+      "autoclave_121c": true,
+      "requested_stopper_mm": 20,
+      "candidate_logits": [3.1, 2.4, 1.0, 0.0],
+      "note": "2R vial uses 13mm neck finish but query requests 20mm closure"
+    },
+    {
+      "query_id": "Q-DEG-EXTREME-LOGITS",
+      "raw_query": "6R 中硼硅管制西林瓶 20mm压盖 pH7.2",
+      "drug_ph": "7.2",
+      "lyophilization": false,
+      "autoclave_121c": true,
+      "requested_stopper_mm": 20,
+      "candidate_logits": [500.0, 498.5, -500.0, 496.0],
+      "note": "Extreme logits +-500 testing shifted LogSumExp overflow/underflow protection"
+    },
+    {
+      "query_id": "Q-DEG-OOD-NON-PHARMA",
+      "raw_query": "304不锈钢双层保温杯 500ml运动水壶",
+      "drug_ph": "7.0",
+      "lyophilization": false,
+      "autoclave_121c": false,
+      "requested_stopper_mm": null,
+      "candidate_logits": [0.9, 0.85, 0.8, 0.78],
+      "note": "Out-of-domain non-pharma container query triggering energy OOD rejection"
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "initial_release": {
+    "version": 1,
+    "operator": "qa_lead_zhang",
+    "change_note": "Initial pharmacopoeia Type I/II/III compatibility dictionary",
+    "ph_rules": {
+      "USP_TYPE_I_BORO_50": {"ph_min": "2.0", "ph_max": "10.5", "supports_lyophilization": true},
+      "YBB_BORO_70_LOW": {"ph_min": "3.5", "ph_max": "8.0", "supports_lyophilization": false},
+      "USP_TYPE_III_SODA_LIME": {"ph_min": "5.0", "ph_max": "7.2", "supports_lyophilization": false}
+    },
+    "extra_synonyms": []
+  },
+  "hot_upgrade_release": {
+    "expected_version": 1,
+    "operator": "pack_arch_li",
+    "change_note": "Tighten low-borosilicate upper pH limit to 7.6 and add 10R lyophilized vial alias",
+    "ph_rules": {
+      "USP_TYPE_I_BORO_50": {"ph_min": "2.0", "ph_max": "10.5", "supports_lyophilization": true},
+      "YBB_BORO_70_LOW": {"ph_min": "3.8", "ph_max": "7.6", "supports_lyophilization": false},
+      "USP_TYPE_III_SODA_LIME": {"ph_min": "5.2", "ph_max": "7.0", "supports_lyophilization": false}
+    },
+    "extra_synonyms": [
+      {"src": "10R冻干瓶", "dst": "10R 5.0中硼硅管制瓶+20mm冻干塞", "src_class": 1, "dst_class": 1, "weight": 0.95, "slot_tag": "B-VIAL"}
+    ]
+  },
+  "stale_conflict_release": {
+    "expected_version": 1,
+    "operator": "stale_worker",
+    "change_note": "Stale publish attempting overwrite against version 1 after version 2 is active",
+    "ph_rules": {
+      "USP_TYPE_I_BORO_50": {"ph_min": "2.0", "ph_max": "10.5", "supports_lyophilization": true}
+    },
+    "extra_synonyms": []
+  }
+}

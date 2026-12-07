@@ -1,0 +1,115 @@
+{
+  "schema_version": "1.0",
+  "dictionary_name": "pharma_glass_vial_compat_v1",
+  "glass_grades": [
+    {
+      "canonical_id": "USP_TYPE_I_BORO_50",
+      "display_name": "USP Type I / 5.0中性硼硅玻璃",
+      "hydrolytic_class": 1,
+      "thermal_expansion_ppm": "5.0",
+      "ph_min": "2.0",
+      "ph_max": "10.5",
+      "supports_lyophilization": true,
+      "supports_autoclave_121c": true,
+      "aliases": [
+        {"name": "5.0中硼硅", "authority_tier": 2},
+        {"name": "中性硼硅", "authority_tier": 2},
+        {"name": "5.0硼硅玻璃", "authority_tier": 2},
+        {"name": "USP Type I", "authority_tier": 1},
+        {"name": "EP Type I", "authority_tier": 1},
+        {"name": "YBB中性硼硅", "authority_tier": 1},
+        {"name": "一级耐水硼硅", "authority_tier": 3}
+      ]
+    },
+    {
+      "canonical_id": "YBB_BORO_70_LOW",
+      "display_name": "YBB 低硼硅玻璃 (7.0)",
+      "hydrolytic_class": 2,
+      "thermal_expansion_ppm": "7.0",
+      "ph_min": "3.5",
+      "ph_max": "8.0",
+      "supports_lyophilization": false,
+      "supports_autoclave_121c": true,
+      "aliases": [
+        {"name": "低硼硅", "authority_tier": 2},
+        {"name": "7.0低硼硅", "authority_tier": 2},
+        {"name": "普通硼硅", "authority_tier": 3},
+        {"name": "YBB低硼硅", "authority_tier": 1}
+      ]
+    },
+    {
+      "canonical_id": "USP_TYPE_II_TREATED_SODA",
+      "display_name": "USP Type II / 表面中性化钠钙玻璃",
+      "hydrolytic_class": 2,
+      "thermal_expansion_ppm": "8.6",
+      "ph_min": "4.0",
+      "ph_max": "7.5",
+      "supports_lyophilization": false,
+      "supports_autoclave_121c": true,
+      "aliases": [
+        {"name": "USP Type II", "authority_tier": 1},
+        {"name": "EP Type II", "authority_tier": 1},
+        {"name": "硫化处理钠钙", "authority_tier": 2},
+        {"name": "II类模制瓶", "authority_tier": 3}
+      ]
+    },
+    {
+      "canonical_id": "USP_TYPE_III_SODA_LIME",
+      "display_name": "USP Type III / 钠钙玻璃",
+      "hydrolytic_class": 3,
+      "thermal_expansion_ppm": "9.0",
+      "ph_min": "5.0",
+      "ph_max": "7.2",
+      "supports_lyophilization": false,
+      "supports_autoclave_121c": false,
+      "aliases": [
+        {"name": "钠钙玻璃", "authority_tier": 2},
+        {"name": "USP Type III", "authority_tier": 1},
+        {"name": "EP Type III", "authority_tier": 1},
+        {"name": "普通模制钠钙", "authority_tier": 3}
+      ]
+    }
+  ],
+  "neck_finishes": {
+    "13mm钳口": {
+      "canonical_neck": "CRIMP_13MM",
+      "diameter_mm": 13,
+      "compatible_stoppers": ["13mm覆膜丁基胶塞", "13mm冻干分叉丁基胶塞"],
+      "compatible_caps": ["13mm铝塑组合盖", "13mm纯铝撕拉盖"]
+    },
+    "20mm压盖": {
+      "canonical_neck": "CRIMP_20MM",
+      "diameter_mm": 20,
+      "compatible_stoppers": ["20mm溴化丁基胶塞", "20mm耐碱覆膜冻干塞"],
+      "compatible_caps": ["20mm铝塑组合盖", "20mm中心撕开铝盖"]
+    },
+    "20mm螺旋口": {
+      "canonical_neck": "SCREW_20MM",
+      "diameter_mm": 20,
+      "compatible_stoppers": ["20mm硅胶垫片"],
+      "compatible_caps": ["20mm聚丙烯防盗螺旋盖"]
+    }
+  },
+  "capacity_specs": {
+    "2R": {"volume_ml": 2, "neck_diameter_mm": 13, "forming": "tubular"},
+    "6R": {"volume_ml": 6, "neck_diameter_mm": 20, "forming": "tubular"},
+    "10R": {"volume_ml": 10, "neck_diameter_mm": 20, "forming": "tubular"},
+    "20R": {"volume_ml": 20, "neck_diameter_mm": 20, "forming": "tubular"},
+    "20ML": {"volume_ml": 20, "neck_diameter_mm": 20, "forming": "tubular"},
+    "50ML": {"volume_ml": 50, "neck_diameter_mm": 20, "forming": "molded"},
+    "100ML": {"volume_ml": 100, "neck_diameter_mm": 20, "forming": "molded"}
+  },
+  "closure_synonyms": [
+    {"src": "2R西林瓶", "dst": "2R管制注射剂瓶(13mm钳口)", "src_class": 1, "dst_class": 1, "weight": 0.96, "slot_tag": "B-VIAL"},
+    {"src": "2R管制注射剂瓶(13mm钳口)", "dst": "2R 5.0中硼硅管制瓶+13mm丁基塞", "src_class": 1, "dst_class": 1, "weight": 0.95, "slot_tag": "I-VIAL"},
+    {"src": "20ml西林瓶", "dst": "20R管制注射剂瓶(20mm压盖)", "src_class": 1, "dst_class": 1, "weight": 0.94, "slot_tag": "B-VIAL"},
+    {"src": "20R管制注射剂瓶(20mm压盖)", "dst": "20R 5.0中硼硅管制瓶+20mm覆膜胶塞", "src_class": 1, "dst_class": 1, "weight": 0.93, "slot_tag": "I-VIAL"},
+    {"src": "13mm钳口", "dst": "CRIMP_13MM+13mm铝塑组合盖", "src_class": 1, "dst_class": 1, "weight": 0.92, "slot_tag": "B-NECK"},
+    {"src": "20mm压盖", "dst": "CRIMP_20MM+20mm铝塑组合盖", "src_class": 1, "dst_class": 1, "weight": 0.92, "slot_tag": "B-NECK"},
+    {"src": "5.0中硼硅", "dst": "USP Type I 管制注射剂瓶", "src_class": 1, "dst_class": 1, "weight": 0.97, "slot_tag": "I-GLASS"},
+    {"src": "5.0中硼硅", "dst": "低硼硅注射剂瓶", "src_class": 1, "dst_class": 2, "weight": 0.85, "slot_tag": "I-GLASS"},
+    {"src": "低硼硅", "dst": "钠钙玻璃模制瓶", "src_class": 2, "dst_class": 3, "weight": 0.80, "slot_tag": "I-GLASS"},
+    {"src": "低硼硅", "dst": "USP Type I 管制注射剂瓶", "src_class": 2, "dst_class": 1, "weight": 0.91, "slot_tag": "I-GLASS"},
+    {"src": "钠钙玻璃", "dst": "5.0中硼硅模制输液瓶", "src_class": 3, "dst_class": 1, "weight": 0.89, "slot_tag": "I-GLASS"}
+  ]
+}

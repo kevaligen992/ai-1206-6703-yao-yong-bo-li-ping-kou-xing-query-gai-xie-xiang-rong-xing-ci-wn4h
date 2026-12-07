@@ -1,0 +1,19 @@
+{
+  "calibration_version": "2026.12.1",
+  "default_temperature": 1.65,
+  "min_temperature": 0.2,
+  "max_temperature": 10.0,
+  "ece_bins": 10,
+  "decimal_places": 12,
+  "energy_ood_threshold": -3.40,
+  "min_domain_token_count": 1,
+  "beam_width": 4,
+  "max_beam_steps": 6,
+  "length_norm_alpha": 0.72,
+  "no_repeat_ngram_size": 2,
+  "pharma_domain_keywords": [
+    "西林瓶", "管制瓶", "模制瓶", "安瓿", "卡式瓶", "中硼硅", "低硼硅", "钠钙",
+    "钳口", "压盖", "螺旋口", "丁基胶塞", "铝塑盖", "冻干", "灭菌", "注射液",
+    "borosilicate", "vial", "usp", "crimp", "stopper", "lyophilized", "ph"
+  ]
+}

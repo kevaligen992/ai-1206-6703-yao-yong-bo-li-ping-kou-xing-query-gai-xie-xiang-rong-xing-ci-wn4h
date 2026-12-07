@@ -1,0 +1,19 @@
+{
+  "catalog_id": "CAT-VIAL-2026-Q4",
+  "cyclic_synonym_probes": [
+    {"src": "2R西林瓶", "dst": "2R玻璃小瓶", "src_class": 1, "dst_class": 1, "weight": 0.90, "slot_tag": "B-VIAL"},
+    {"src": "2R玻璃小瓶", "dst": "2R注射用小瓶", "src_class": 1, "dst_class": 1, "weight": 0.88, "slot_tag": "I-VIAL"},
+    {"src": "2R注射用小瓶", "dst": "2R西林瓶", "src_class": 1, "dst_class": 1, "weight": 0.70, "slot_tag": "I-VIAL"},
+    {"src": "5.0中硼硅", "dst": "5.0中硼硅", "src_class": 1, "dst_class": 1, "weight": 0.60, "slot_tag": "B-GLASS"}
+  ],
+  "grade_alias_batches": [
+    ["5.0中硼硅", "USP Type I", 1],
+    ["中性硼硅", "5.0中硼硅", 2],
+    ["YBB中性硼硅", "EP Type I", 1],
+    ["一级耐水硼硅", "中性硼硅", 3],
+    ["低硼硅", "YBB低硼硅", 1],
+    ["7.0低硼硅", "低硼硅", 2],
+    ["钠钙玻璃", "USP Type III", 1]
+  ],
+  "conflicting_alias_pair": ["USP Type I", "钠钙玻璃"]
+}

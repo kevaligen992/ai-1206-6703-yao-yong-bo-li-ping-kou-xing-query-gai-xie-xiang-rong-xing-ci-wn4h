@@ -1,0 +1,19 @@
+services:
+  glass-vial-query:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "19203:8000"
+    environment:
+      GVQ_HOST: "0.0.0.0"
+      GVQ_PORT: "8000"
+      GVQ_DB_PATH: "/app/data/vial_compat.sqlite3"
+      GVQ_CONFIG_DIR: "/app/configs"
+      GVQ_EXPORT_DIR: "/app/data/exports"
+    volumes:
+      - gvq_dict_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  gvq_dict_data:
