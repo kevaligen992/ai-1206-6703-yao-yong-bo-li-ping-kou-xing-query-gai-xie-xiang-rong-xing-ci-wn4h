@@ -57,6 +57,7 @@ class GradeResolutionResult:
     equivalence_members: tuple[str, ...]
     matched: bool
     conflict_code: str | None = None
+    authority_tier: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -66,4 +67,5 @@ class GradeResolutionResult:
             "equivalence_members": list(self.equivalence_members),
             "matched": self.matched,
             "conflict_code": self.conflict_code,
+            "authority_tier": self.authority_tier,
         }

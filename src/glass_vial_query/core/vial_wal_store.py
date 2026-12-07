@@ -277,6 +277,87 @@ class VialWalDatabase:
                 );
                 """
             )
+            self._conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS material_evidence (
+                    evidence_id TEXT PRIMARY KEY,
+                    procurement_no TEXT NOT NULL,
+                    grade_alias TEXT NOT NULL,
+                    canonical_id TEXT NOT NULL,
+                    hydrolytic_class INTEGER NOT NULL,
+                    authority_tier INTEGER NOT NULL,
+                    doc_ref TEXT NOT NULL,
+                    applicable_specs_json TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    idempotency_key TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    withdrawn_at TEXT,
+                    withdrawal_reason TEXT
+                );
+                """
+            )
+            self._conn.execute(
+                """
+                CREATE UNIQUE INDEX IF NOT EXISTS ux_material_evidence_idem
+                ON material_evidence(procurement_no, idempotency_key)
+                WHERE idempotency_key <> '';
+                """
+            )
+            self._conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS procurement_ledger_state (
+                    procurement_no TEXT PRIMARY KEY,
+                    current_generation INTEGER NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                """
+            )
+            self._conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS spec_recommendations (
+                    recommendation_id TEXT PRIMARY KEY,
+                    procurement_no TEXT NOT NULL,
+                    spec_key TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    verdict TEXT NOT NULL,
+                    canonical_id TEXT,
+                    hydrolytic_class INTEGER,
+                    basis_evidence_ids_json TEXT NOT NULL,
+                    generation INTEGER NOT NULL,
+                    config_hash TEXT NOT NULL,
+                    compat_decision_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    invalidated_at TEXT,
+                    invalidation_reason TEXT
+                );
+                """
+            )
+            self._conn.execute(
+                """
+                CREATE INDEX IF NOT EXISTS ix_spec_reco_proc_spec
+                ON spec_recommendations(procurement_no, spec_key, status);
+                """
+            )
+            self._conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS ledger_events (
+                    event_id TEXT PRIMARY KEY,
+                    procurement_no TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    generation INTEGER NOT NULL,
+                    related_evidence_id TEXT,
+                    related_recommendation_id TEXT,
+                    detail_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                """
+            )
+            self._conn.execute(
+                """
+                CREATE INDEX IF NOT EXISTS ix_ledger_events_proc
+                ON ledger_events(procurement_no);
+                """
+            )
 
     def status(self) -> StorageHealthStatus:
         with self._lock:

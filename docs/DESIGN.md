@@ -14,6 +14,7 @@
 | `pharma_compat_gate` | 药液 pH 耐受、冻干、121℃ 灭菌与瓶口胶塞径向匹配门禁 | `CLI rewrite` / `POST /api/vial/rewrite` | `src/glass_vial_query/pharma_compat_gate/` | `tests/test_pharma_compat_gate.py` |
 | `vial_temp_cal` | 平移 LogSumExp、温度缩放 Decimal 归一与 Helmholtz OOD 拒识 | `CLI rewrite` / `POST /api/vial/rewrite` | `src/glass_vial_query/vial_temp_cal/` | `tests/test_vial_temp_cal.py` |
 | `vial_dict_store` | SQLite WAL 乐观锁词典热发布、回滚与配置指纹传播 | `POST /api/vial/compat/publish` / `rollback` | `src/glass_vial_query/vial_dict_store/` | `tests/test_vial_dict_store.py` |
+| `material_evidence_ledger` | 采购号材质补证台账、幂等提交/撤回与代际栅栏推荐裁定 | `POST /api/vial/procurement/evidence/submit` / `withdraw`、`GET /api/vial/procurement/ledger` | `src/glass_vial_query/material_evidence_ledger/` | `tests/test_material_evidence_ledger.py` |
 | `vial_trace_log` | 改写树与脱片阻断单持久化归档及原子 JSON 导出 | `GET /api/vial/trace` / `CLI trace` | `src/glass_vial_query/vial_trace_log/` | `tests/test_vial_trace_log.py` |
 
 ## 3. 关键边界条件与防错设计
@@ -31,6 +32,7 @@
 - **版本单调与指纹传播一致性**：词典每次发布或回滚均在 SQLite WAL 单一写事务内推进版本号并计算规范化 JSON 的 SHA-256 `config_hash`，随后立即通过注册中心失效 `closure_syn_graph`、`pharma_compat_gate` 与 `vial_trace_log` 的缓存，禁止跨版本陈旧结果复用。
 - **概率总和与阻断确定性**：温度缩放概率使用 `Decimal` 量化并以最大余额法调整误差，保证 `sum(probs) == Decimal("1.000000000000")`；同义改写消环与并查集归一对输入顺序完全置换不变。
 - **跨模块边界隔离**：各业务子包仅通过 `contracts.py` 与 `service.py` 暴露契约，禁止跨模块引用私有算法实现，依赖图保持严格无环。
+- **材质补证与推荐代际一致性**：补证仅按采购号作用域幂等受理（同 `idempotency_key` 重试不重复出凭据），缺材质时保留候选但只给 `MATERIAL_UNVERIFIED` 而非默认等级相容；每次补证/撤回在 WAL 写事务内推进单调 `generation`，旧推荐单向 `INVALIDATED` 并由系统重新裁定生成新 id，并发改写与迟到补证经写锁串行化，代际栅栏确保失效推荐永不复活，全部变动通过 `ledger_events` 可追溯。
 
 ## 5. 当前范围与运行边界
 - 纯 Python 3.11 标准库离线自足运行，不依赖第三方机器学习框架、外部向量库或联网词典服务。

@@ -12,6 +12,9 @@ class CompatVerdict(str, Enum):
     ALLOWED = "ALLOWED"
     BLOCKED = "BLOCKED"
     CONDITIONAL = "CONDITIONAL"
+    # No active material certificate backs the grade: candidates may still be returned,
+    # but compatibility must never be asserted via a default glass grade.
+    MATERIAL_UNVERIFIED = "MATERIAL_UNVERIFIED"
 
 
 @dataclass(frozen=True)

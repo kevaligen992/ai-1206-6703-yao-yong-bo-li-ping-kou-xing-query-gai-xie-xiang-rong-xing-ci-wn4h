@@ -12,6 +12,7 @@
 - **制剂相容性门禁 (`pharma_compat_gate`)**：校验药液 pH 耐受窗口、冻干工艺壁厚均一性、湿热灭菌热冲击及瓶口-胶塞公称直径匹配（13mm / 20mm）。
 - **数值稳定校准与 OOD 拒识 (`vial_temp_cal`)**：采用极值平移 LogSumExp、温度缩放 Softmax 与 `Decimal` 最大余额归一，并计算 Helmholtz 自由能以拒识非药用包材的域外查询。
 - **词典热生效与版本传播 (`vial_dict_store`)**：在 SQLite WAL + `BEGIN IMMEDIATE` 事务内执行单调版本乐观锁发布与回滚，生成 `config_hash` 并同步失效下游改写、门禁与追溯模块缓存。
+- **采购号材质补证台账 (`material_evidence_ledger`)**：按采购号受理幂等材质补证（同 `idempotency_key` 重试不重复出凭据），缺材质时保留改写候选但只给 `MATERIAL_UNVERIFIED`、绝不以默认等级认定相容；补证提交/撤回在 WAL 写事务内推进单调裁定代际，由系统重新裁定各规格推荐，旧推荐单向失效且并发改写/迟到补证无法复活，并以追加式审计事件完整追溯推荐变动依据。
 - **改写树与阻断单归档 (`vial_trace_log`)**：持久化每次查询改写树与脱片阻断单，支持原子写盘导出 JSON（含只读目录降级回退）。
 
 ## 快速运行
@@ -36,6 +37,13 @@ PYTHONPATH=src python3 -m glass_vial_query.cli rewrite --query "２０ｍｌ\u20
 
 # 查看最近追溯与阻断单
 PYTHONPATH=src python3 -m glass_vial_query.cli trace --limit 5
+
+# 强碱采购：缺证查询 -> 提交材质补证 -> 撤回补证（同 idempotency-key 重试不重复出凭据）
+PYTHONPATH=src python3 -m glass_vial_query.cli evidence-submit \
+  --procurement-no PO-ALKALI-01 --grade-alias "5.0中硼硅" --doc-ref COA-ALKALI-C1 \
+  --specs "20ML|20mm压盖" --idempotency-key alkali-1 --ph 10.2 --lyophilization --autoclave --stopper-mm 20
+PYTHONPATH=src python3 -m glass_vial_query.cli ledger --procurement-no PO-ALKALI-01
+PYTHONPATH=src python3 -m glass_vial_query.cli evidence-withdraw --evidence-id EV-PO-ALKALI-01-xxxx --reason "供应商撤销背书"
 ```
 
 ### 启动 HTTP 服务与 Docker Compose
@@ -60,3 +68,6 @@ curl -s http://127.0.0.1:19203/routes
 | `POST /api/vial/compat/publish` | 乐观锁校验并热发布新版本相容性词典，同步刷新缓存指纹 |
 | `POST /api/vial/compat/rollback` | 回滚至历史词典版本并广播配置指纹失效 |
 | `GET /api/vial/trace` | 查询改写追溯记录与脱片错代阻断单，支持导出与只读回退诊断 |
+| `POST /api/vial/procurement/evidence/submit` | 按采购号幂等提交材质补证并重新裁定各规格推荐（单调代际） |
+| `POST /api/vial/procurement/evidence/withdraw` | 撤回材质补证，由系统裁定剩余可推荐规格并失效旧推荐 |
+| `GET /api/vial/procurement/ledger` | 查询采购号下补证、代际推荐与追加式审计事件链 |

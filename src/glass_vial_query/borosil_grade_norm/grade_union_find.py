@@ -141,10 +141,12 @@ class GradeAliasUnionFind:
         root = self.find(norm)
         rep_entry = self._nodes[root].entry
         profile = self._profiles.get(rep_entry.canonical_id)
+        input_entry = self._nodes[norm].entry
         return GradeResolutionResult(
             input_alias=alias,
             canonical_representative=rep_entry.raw_alias,
             canonical_profile=profile,
             equivalence_members=self.equivalence_cluster(norm),
             matched=True,
+            authority_tier=input_entry.authority_tier,
         )

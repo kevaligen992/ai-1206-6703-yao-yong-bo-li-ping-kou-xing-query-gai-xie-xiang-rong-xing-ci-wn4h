@@ -47,9 +47,16 @@ class VialRewriteTicket:
         delam_blocked = any(
             "DELAMINATION" in code for code in compat_decision.blocking_codes
         ) or (bool(rewrite_plan.blocked_tickets) and len(rewrite_plan.branches) == 0)
-        verdict = "OOD_REJECTED" if is_ood else (
-            "BLOCKED" if (delam_blocked or compat_decision.verdict.value == "BLOCKED") else "ALLOWED"
-        )
+        material_unverified = compat_decision.verdict.value == "MATERIAL_UNVERIFIED"
+        if is_ood:
+            verdict = "OOD_REJECTED"
+        elif material_unverified:
+            # Candidates still exist, but no evidence-backed grade: never report ALLOWED.
+            verdict = "MATERIAL_UNVERIFIED"
+        elif delam_blocked or compat_decision.verdict.value == "BLOCKED":
+            verdict = "BLOCKED"
+        else:
+            verdict = "ALLOWED"
         reasons: list[str] = list(compat_decision.blocking_codes)
         if delam_blocked:
             for ticket in rewrite_plan.blocked_tickets:

@@ -19,6 +19,14 @@ from glass_vial_query.core import (
     default_export_dir,
     load_json_config,
 )
+from glass_vial_query.material_evidence_ledger import (
+    EvidenceSubmitRequest,
+    EvidenceWithdrawRequest,
+    MaterialEvidenceLedgerService,
+    MaterialVerdict,
+    UNVERIFIED_HYDROLYTIC_CLASS,
+)
+from glass_vial_query.pharma_compat_gate.contracts import CompatDecision
 from glass_vial_query.pharma_compat_gate.service import PharmaCompatGateService
 from glass_vial_query.vial_dict_store.contracts import (
     DictionaryPublishRequest,
@@ -55,6 +63,14 @@ class VialQueryRuntime:
         self.syn_graph = ClosureSynGraphService(self.rules_config, self.calib_config, self.registry)
         self.compat_gate = PharmaCompatGateService(self.rules_config, self.registry)
         self.trace_log = VialTraceLogService(self.db, self.registry)
+        self.evidence_ledger = MaterialEvidenceLedgerService(
+            self.db,
+            grade_normalizer=self.grade_normalizer,
+            compat_gate=self.compat_gate,
+            syn_graph=self.syn_graph,
+            registry=self.registry,
+            rules_config=self.rules_config,
+        )
         self.dict_store = VialDictStoreService(
             self.db,
             self.registry,
@@ -86,16 +102,20 @@ class VialQueryRuntime:
         *,
         raw_query: str,
         query_id: str = "Q-ADHOC",
+        procurement_no: str | None = None,
         drug_ph: str | float | None = None,
         lyophilization: bool | None = None,
         autoclave_121c: bool | None = None,
         requested_stopper_mm: int | None = None,
         candidate_logits: Sequence[float] | None = None,
+        presented_recommendation_id: str | None = None,
     ) -> dict[str, Any]:
         bundle = self.tokenizer.tokenize(raw_query)
         offsets_verified = self.tokenizer.verify_all_offsets(bundle)
 
-        # Resolve glass grade aliases from extracted tokens (fallback to USP Type I if unspecified).
+        # Resolve glass grade aliases from extracted tokens. A query without any grade token is
+        # NOT allowed to assume a default grade: the material remains unverified until evidence
+        # under the procurement number establishes one.
         grade_aliases = list(bundle.extracted_glass_aliases)
         grade_resolutions = self.grade_normalizer.resolve_many(grade_aliases)
         matched_profiles = [res for res in grade_resolutions if res.matched and res.canonical_profile]
@@ -108,16 +128,32 @@ class VialQueryRuntime:
                 matched_profiles,
                 key=lambda r: (r.canonical_profile.hydrolytic_class if r.canonical_profile else 0, r.canonical_representative),
             )
+            primary_profile = primary_res.canonical_profile
+            target_profile = target_res.canonical_profile
+            canonical_id = target_profile.canonical_id if target_profile else "USP_TYPE_I_BORO_50"
+            hydro_class = primary_profile.hydrolytic_class if primary_profile else 1
+            material_evidenced = True
+            material_reason_codes: list[str] = ["OK_QUERY_GRADE_TOKEN"]
         else:
-            primary_res = self.grade_normalizer.resolve_grade("5.0中硼硅")
-            target_res = primary_res
+            primary_res = self.grade_normalizer.resolve_grade(grade_aliases[0]) if grade_aliases else None
+            if primary_res is None:
+                # Build an unmatched placeholder resolution for the response payload.
+                primary_res = self.grade_normalizer.resolve_grade("")
+            primary_profile = None
+            target_profile = None
+            canonical_id = ""
+            hydro_class = UNVERIFIED_HYDROLYTIC_CLASS
+            material_evidenced = False
+            material_reason_codes = ["ERR_MATERIAL_EVIDENCE_MISSING"]
 
-        primary_profile = primary_res.canonical_profile
-        target_profile = target_res.canonical_profile
-        canonical_id = target_profile.canonical_id if target_profile else "USP_TYPE_I_BORO_50"
-        hydro_class = primary_profile.hydrolytic_class if primary_profile else 1
+        effective_ph = drug_ph if drug_ph is not None else bundle.extracted_ph
+        effective_lyo = lyophilization if lyophilization is not None else bundle.mentions_lyophilization
+        effective_auto = autoclave_121c if autoclave_121c is not None else (True if bundle.mentions_autoclave else False)
+        cap_code = bundle.extracted_capacities[0] if bundle.extracted_capacities else None
+        neck_code = bundle.extracted_necks[0] if bundle.extracted_necks else None
 
-        # Build seed terms for synonym graph expansion.
+        # Build seed terms for synonym graph expansion. The unverified sentinel class keeps
+        # edge-intrinsic downgrade guards active without asserting any glass compatibility.
         seed_terms: list[tuple[str, int, str]] = []
         for tok in bundle.tokens:
             if tok.token_kind == TokenKind.CAPACITY:
@@ -141,23 +177,50 @@ class VialQueryRuntime:
             query_text=bundle.cleaned_query,
         )
 
-        rewrite_plan = self.syn_graph.plan_rewrites(seed_terms, grade_result=primary_res)
-
-        effective_ph = drug_ph if drug_ph is not None else bundle.extracted_ph
-        effective_lyo = lyophilization if lyophilization is not None else bundle.mentions_lyophilization
-        effective_auto = autoclave_121c if autoclave_121c is not None else (True if bundle.mentions_autoclave else False)
-        cap_code = bundle.extracted_capacities[0] if bundle.extracted_capacities else None
-        neck_code = bundle.extracted_necks[0] if bundle.extracted_necks else None
-
-        compat_decision = self.compat_gate.evaluate(
-            grade_canonical_id=canonical_id,
-            capacity_code=cap_code,
-            neck_finish=neck_code,
-            requested_stopper_mm=requested_stopper_mm,
-            drug_ph=effective_ph,
-            lyophilization=effective_lyo,
-            autoclave_121c=effective_auto,
+        rewrite_plan = self.syn_graph.plan_rewrites(
+            seed_terms,
+            grade_result=primary_res if material_evidenced else None,
         )
+
+        # ----------------------------------------------------- ledger adjudication
+        ledger_adjudication = None
+        if procurement_no:
+            ledger_adjudication = self.evidence_ledger.adjudicate_rewrite(
+                procurement_no=procurement_no,
+                capacity_code=cap_code,
+                neck_finish=neck_code,
+                requested_stopper_mm=requested_stopper_mm,
+                drug_ph=effective_ph,
+                lyophilization=effective_lyo,
+                autoclave_121c=effective_auto,
+                presented_recommendation_id=presented_recommendation_id,
+                candidate_branches=[branch.to_dict() for branch in rewrite_plan.branches],
+            )
+            if ledger_adjudication.material_status == "EVIDENCED" and ledger_adjudication.active_recommendation:
+                active_rec = ledger_adjudication.active_recommendation
+                canonical_id = active_rec.canonical_id or canonical_id
+                if active_rec.hydrolytic_class is not None:
+                    hydro_class = active_rec.hydrolytic_class
+                material_evidenced = True
+                material_reason_codes = list(ledger_adjudication.reason_codes)
+
+        if material_evidenced and canonical_id:
+            compat_decision = self.compat_gate.evaluate(
+                grade_canonical_id=canonical_id,
+                capacity_code=cap_code,
+                neck_finish=neck_code,
+                requested_stopper_mm=requested_stopper_mm,
+                drug_ph=effective_ph,
+                lyophilization=effective_lyo,
+                autoclave_121c=effective_auto,
+            )
+        else:
+            # No grade token and no procurement evidence: candidates survive, but the system
+            # refuses to declare compatibility using any implicit default glass grade.
+            compat_decision = self._unverified_decision(
+                cap_code=cap_code,
+                neck_code=neck_code,
+            )
 
         snap = self.dict_store.current_snapshot()
         ticket = self.trace_log.record_rewrite_trace(
@@ -165,7 +228,7 @@ class VialQueryRuntime:
             raw_query=raw_query,
             dict_version=snap.version,
             config_hash=snap.config_hash,
-            canonical_grade=canonical_id,
+            canonical_grade=canonical_id or "MATERIAL_UNVERIFIED",
             rewrite_plan=rewrite_plan,
             compat_decision=compat_decision,
             calibration_dict=calib.to_dict(),
@@ -174,18 +237,97 @@ class VialQueryRuntime:
         return {
             "trace_id": ticket.trace_id,
             "query_id": query_id,
+            "procurement_no": procurement_no,
             "verdict": ticket.verdict,
             "is_ood": ticket.is_ood,
             "delamination_blocked": ticket.delamination_blocked,
+            "material_evidenced": material_evidenced,
             "dict_version": snap.version,
             "config_hash": snap.config_hash,
             "offsets_verified": offsets_verified,
             "tokenization": bundle.to_dict(),
-            "grade_normalization": primary_res.to_dict(),
+            "grade_normalization": primary_res.to_dict() if primary_res is not None else None,
             "rewrite_tree": rewrite_plan.to_dict(),
             "compat_gate": compat_decision.to_dict(),
             "calibration": calib.to_dict(),
-            "reason_codes": list(ticket.reason_codes),
+            "ledger_adjudication": ledger_adjudication.to_dict() if ledger_adjudication is not None else None,
+            "reason_codes": list(dict.fromkeys([*ticket.reason_codes, *material_reason_codes])),
+        }
+
+    def _unverified_decision(self, *, cap_code: str | None, neck_code: str | None) -> CompatDecision:
+        """Build the explicit MATERIAL_UNVERIFIED gate decision (no default grade assumed)."""
+        from glass_vial_query.pharma_compat_gate.contracts import CompatVerdict, GateRuleCheck
+
+        config_hash = self.compat_gate.active_config_hash
+        checks = [
+            GateRuleCheck(
+                rule_name="material_certificate_presence",
+                passed=False,
+                reason_code="ERR_MATERIAL_EVIDENCE_MISSING",
+                detail=(
+                    "No active material certificate under the procurement number and no grade token "
+                    "in the query; compatibility cannot be asserted on a default glass grade"
+                ),
+            )
+        ]
+        recommended_stoppers: tuple[str, ...] = ()
+        recommended_caps: tuple[str, ...] = ()
+        if neck_code:
+            try:
+                probe = self.compat_gate.evaluate(
+                    grade_canonical_id="USP_TYPE_I_BORO_50",
+                    capacity_code=cap_code,
+                    neck_finish=neck_code,
+                )
+                recommended_stoppers = probe.recommended_stoppers
+                recommended_caps = probe.recommended_caps
+            except VialQueryError:
+                pass
+        return CompatDecision(
+            config_hash=config_hash,
+            verdict=CompatVerdict.MATERIAL_UNVERIFIED,
+            checks=tuple(checks),
+            blocking_codes=("ERR_MATERIAL_EVIDENCE_MISSING",),
+            recommended_stoppers=recommended_stoppers,
+            recommended_caps=recommended_caps,
+        )
+
+    def submit_material_evidence(self, payload: dict[str, Any]) -> dict[str, Any]:
+        try:
+            req = EvidenceSubmitRequest.from_dict(payload)
+        except (ValueError, TypeError) as exc:
+            raise VialQueryError("ERR_INVALID_EVIDENCE_PAYLOAD", str(exc)) from exc
+        receipt = self.evidence_ledger.submit_evidence(
+            req,
+            spec_context=payload.get("spec_context"),
+        )
+        return receipt.to_dict()
+
+    def withdraw_material_evidence(self, payload: dict[str, Any]) -> dict[str, Any]:
+        try:
+            req = EvidenceWithdrawRequest.from_dict(payload)
+        except (ValueError, TypeError) as exc:
+            raise VialQueryError("ERR_INVALID_WITHDRAW_PAYLOAD", str(exc)) from exc
+        receipt = self.evidence_ledger.withdraw_evidence(
+            req,
+            spec_context=payload.get("spec_context"),
+        )
+        return receipt.to_dict()
+
+    def material_ledger_snapshot(self, procurement_no: str) -> dict[str, Any]:
+        if not procurement_no.strip():
+            raise VialQueryError("ERR_MISSING_PROCUREMENT_NO", "procurement_no is required")
+        return {
+            "procurement_no": procurement_no,
+            "current_generation": self.evidence_ledger.current_generation(procurement_no),
+            "evidence": [item.to_dict() for item in self.evidence_ledger.list_evidence(procurement_no)],
+            "active_recommendations": [
+                item.to_dict() for item in self.evidence_ledger.list_active_recommendations(procurement_no)
+            ],
+            "all_recommendations": [
+                item.to_dict() for item in self.evidence_ledger.list_all_recommendations(procurement_no)
+            ],
+            "events": [item.to_dict() for item in self.evidence_ledger.list_events(procurement_no)],
         }
 
     def publish_dictionary(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -317,11 +459,37 @@ def build_parser() -> argparse.ArgumentParser:
     p_rw = sub.add_parser("rewrite", help="Rewrite and validate a single vial procurement query")
     p_rw.add_argument("--query", required=True, help="Raw procurement query text")
     p_rw.add_argument("--query-id", default="Q-CLI-1")
+    p_rw.add_argument("--procurement-no", default=None, help="Procurement number scoping material evidence")
+    p_rw.add_argument("--presented-recommendation-id", default=None)
     p_rw.add_argument("--ph", default=None, help="Formulation pH value")
     p_rw.add_argument("--lyophilization", action="store_true")
     p_rw.add_argument("--autoclave", action="store_true")
     p_rw.add_argument("--stopper-mm", type=int, default=None)
     p_rw.add_argument("--logits", default=None, help="Comma-separated logits")
+
+    p_es = sub.add_parser("evidence-submit", help="Submit an idempotent material certificate for a procurement")
+    p_es.add_argument("--procurement-no", required=True)
+    p_es.add_argument("--grade-alias", required=True)
+    p_es.add_argument("--doc-ref", required=True)
+    p_es.add_argument("--specs", default="", help="Comma-separated spec tokens, e.g. 20ML|20mm压盖,10R|20mm压盖")
+    p_es.add_argument("--idempotency-key", default="")
+    p_es.add_argument("--operator", default="cli_operator")
+    p_es.add_argument("--ph", default=None)
+    p_es.add_argument("--lyophilization", action="store_true")
+    p_es.add_argument("--autoclave", action="store_true")
+    p_es.add_argument("--stopper-mm", type=int, default=None)
+
+    p_ew = sub.add_parser("evidence-withdraw", help="Withdraw a material certificate and re-adjudicate")
+    p_ew.add_argument("--evidence-id", required=True)
+    p_ew.add_argument("--reason", default="CLI material certificate withdrawal")
+    p_ew.add_argument("--operator", default="cli_operator")
+    p_ew.add_argument("--ph", default=None)
+    p_ew.add_argument("--lyophilization", action="store_true")
+    p_ew.add_argument("--autoclave", action="store_true")
+    p_ew.add_argument("--stopper-mm", type=int, default=None)
+
+    p_ld = sub.add_parser("ledger", help="Inspect evidence, recommendations, and audit events for one procurement")
+    p_ld.add_argument("--procurement-no", required=True)
 
     p_pub = sub.add_parser("publish", help="Publish a hot dictionary version with optimistic locking")
     p_pub.add_argument("--expected-version", type=int, required=True)
@@ -357,12 +525,47 @@ def main(argv: Sequence[str] | None = None) -> int:
             output = runtime.rewrite_query(
                 raw_query=args.query,
                 query_id=args.query_id,
+                procurement_no=args.procurement_no,
+                presented_recommendation_id=args.presented_recommendation_id,
                 drug_ph=args.ph,
                 lyophilization=True if args.lyophilization else None,
                 autoclave_121c=True if args.autoclave else None,
                 requested_stopper_mm=args.stopper_mm,
                 candidate_logits=logits,
             )
+        elif args.command == "evidence-submit":
+            output = runtime.submit_material_evidence(
+                {
+                    "procurement_no": args.procurement_no,
+                    "grade_alias": args.grade_alias,
+                    "doc_ref": args.doc_ref,
+                    "applicable_specs": [s for s in args.specs.split(",") if s.strip()],
+                    "idempotency_key": args.idempotency_key,
+                    "operator": args.operator,
+                    "spec_context": {
+                        "drug_ph": args.ph,
+                        "lyophilization": bool(args.lyophilization),
+                        "autoclave_121c": bool(args.autoclave),
+                        "requested_stopper_mm": args.stopper_mm,
+                    },
+                }
+            )
+        elif args.command == "evidence-withdraw":
+            output = runtime.withdraw_material_evidence(
+                {
+                    "evidence_id": args.evidence_id,
+                    "reason": args.reason,
+                    "operator": args.operator,
+                    "spec_context": {
+                        "drug_ph": args.ph,
+                        "lyophilization": bool(args.lyophilization),
+                        "autoclave_121c": bool(args.autoclave),
+                        "requested_stopper_mm": args.stopper_mm,
+                    },
+                }
+            )
+        elif args.command == "ledger":
+            output = runtime.material_ledger_snapshot(args.procurement_no)
         elif args.command == "publish":
             ph_rules = json.loads(args.ph_rules_json)
             output = runtime.publish_dictionary(

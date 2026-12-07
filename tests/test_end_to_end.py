@@ -64,19 +64,56 @@ class TestEndToEnd(unittest.TestCase):
         self.assertIn("/api/vial/trace", paths)
 
     def test_http_rewrite_normal_degraded_and_ood_roundtrip(self) -> None:
-        # 1. Degraded BOM + fullwidth + zero-width query passes with exact offset verification.
+        # 1. BOM/fullwidth/zero-width query without an evidential grade: candidates survive,
+        #    but compatibility must not be asserted on a default glass grade.
+        st0, res0 = self._request(
+            "POST",
+            "/api/vial/rewrite",
+            {
+                "query_id": "HTTP-BOM-UNVERIFIED",
+                "procurement_no": "PO-BOM-LIFE",
+                "raw_query": "﻿🧪２０ｍｌ​中硼硅西林瓶 ２０ｍｍ压盖 ｐｈ9.2 冻干",
+                "requested_stopper_mm": 20,
+                "candidate_logits": [500.0, 498.5, -500.0, 496.0],
+            },
+        )
+        self.assertEqual(st0, 200)
+        self.assertTrue(res0["offsets_verified"])
+        self.assertFalse(res0["material_evidenced"])
+        self.assertEqual(res0["verdict"], "MATERIAL_UNVERIFIED")
+        self.assertIn("ERR_MATERIAL_EVIDENCE_MISSING", res0["reason_codes"])
+        self.assertGreaterEqual(len(res0["rewrite_tree"]["branches"]), 1)
+
+        # Supplement the material certificate under the same procurement number.
+        st_ev, ev = self._request(
+            "POST",
+            "/api/vial/procurement/evidence/submit",
+            {
+                "procurement_no": "PO-BOM-LIFE",
+                "grade_alias": "5.0中硼硅",
+                "doc_ref": "COA-2026-BORO50-001",
+                "applicable_specs": ["20ML|20mm压盖"],
+                "idempotency_key": "idem-bom-001",
+            },
+        )
+        self.assertEqual(st_ev, 200)
+        self.assertFalse(ev["replayed"])
+        self.assertEqual(ev["active_recommendations"][0]["verdict"], "RECOMMENDED")
+
         st1, res1 = self._request(
             "POST",
             "/api/vial/rewrite",
             {
                 "query_id": "HTTP-BOM-1",
-                "raw_query": "\ufeff🧪２０ｍｌ\u200b中硼硅西林瓶 ２０ｍｍ压盖 ｐＨ9.2 冻干",
+                "procurement_no": "PO-BOM-LIFE",
+                "raw_query": "﻿🧪２０ｍｌ​中硼硅西林瓶 ２０ｍｍ压盖 ｐｈ9.2 冻干",
                 "requested_stopper_mm": 20,
                 "candidate_logits": [500.0, 498.5, -500.0, 496.0],
             },
         )
         self.assertEqual(st1, 200)
         self.assertTrue(res1["offsets_verified"])
+        self.assertTrue(res1["material_evidenced"])
         self.assertEqual(res1["verdict"], "ALLOWED")
         self.assertEqual(res1["calibration"]["probability_sum"], "1.000000000000")
 
@@ -94,10 +131,10 @@ class TestEndToEnd(unittest.TestCase):
         self.assertTrue(res2["is_ood"])
         self.assertEqual(res2["verdict"], "OOD_REJECTED")
 
-        # 3. Trace retrieval confirms both archived tickets.
+        # 3. Trace retrieval confirms all archived tickets.
         st_t, traces = self._request("GET", "/api/vial/trace?limit=10")
         self.assertEqual(st_t, 200)
-        self.assertEqual(traces["record_count"], 2)
+        self.assertEqual(traces["record_count"], 3)
 
     def test_http_publish_rollback_and_cross_module_verdict_change(self) -> None:
         # Under v1, low borosilicate at pH 7.8 is ALLOWED.

@@ -58,4 +58,24 @@ $$\text{NormScore}(s, L) = \frac{s}{\max(1, L)^{\alpha}}, \quad \alpha \in (0, 1
 | `ERR_CLOSURE_DIAMETER_MISMATCH` | 瓶口标称直径（如 13mm）与请求胶塞直径（如 20mm）冲突 |
 | `OOD_NON_PHARMA_CONTAINER` | Helmholtz 自由能超限或无药用包材词元触发域外拒识 |
 | `ERR_STALE_DICT_VERSION` | 词典发布/回滚传入过期 `expected_version` |
+| `ERR_MATERIAL_EVIDENCE_MISSING` | 采购号下没有覆盖该规格的生效材质补证，候选保留但禁止以默认等级认定相容 |
+| `ERR_MATERIAL_GRADE_UNRESOLVABLE` | 补证所载材质别名无法在当前生效词典归一，补证不予受理 |
+| `ERR_EVIDENCE_NOT_FOUND` | 撤回操作引用了不存在的材质补证记录 |
+| `ERR_STALE_RECOMMENDATION_FENCED` | 改写请求出示的推荐 id 已失效或不属于当前裁定代际，被代际栅栏拦截且永不复活 |
 | `WARN_READONLY_STORAGE_FALLBACK` | 目标数据库或导出目录不可写，已降级至内存缓冲 |
+
+## 5. 材质补证台账与推荐代际不变式
+
+### 5.1 采购号作用域的补证状态机
+- 材质补证（`MaterialEvidence`）按 `procurement_no` 作用域，仅允许 `ACTIVE -> WITHDRAWN` 单向转移；撤回后记录保留用于审计，物理上不可删除、不可复活。
+- 提交补证以 `(procurement_no, idempotency_key)` 唯一索引去重：同一次补证重试返回原凭据，不再产生新证据行、新推荐或新代际，仅追加 `IDEMPOTENT_REPLAY` 审计事件。
+
+### 5.2 缺材质不默认相容
+- 改写时若查询无有效材质别名且采购号下无覆盖该规格的生效补证，裁定为 `MATERIAL_UNVERIFIED`：改写候选分支照常返回，但相容性门禁返回 `MATERIAL_UNVERIFIED` 裁定（非 `ALLOWED`），`canonical_grade` 记为 `MATERIAL_UNVERIFIED`，并携带 `ERR_MATERIAL_EVIDENCE_MISSING`。
+- 同义图种子在未核实时采用显式哨兵水解等级（大于全部真实等级 1..3），保证边自身的脱片降级阻断仍然生效，而不会因假定默认等级而被静默放行。
+
+### 5.3 代际裁定与失效推荐不可复活
+- 每次补证提交或撤回都在单一 `BEGIN IMMEDIATE` 事务内把该采购号的 `generation` 严格 +1，并对受影响规格执行：先把既有 ACTIVE 推荐单向置为 `INVALIDATED`，再依据当前生效补证重新裁定并生成**全新推荐 id**。
+- 未核实规格不产生推荐行，只产生 `REWRITE_ADJUDICATED_UNVERIFIED` 审计事件；`list_active_recommendations` 只包含有真实裁定（`RECOMMENDED` / `INCOMPATIBLE`）的行。
+- 撤回一份补证后，仅对仍被其他生效补证覆盖的规格保留推荐；失去全部依据的规格旧推荐被失效且不得沿用。
+- 并发改写与迟到补证由 WAL 写锁全局串行化。改写请求可携带 `presented_recommendation_id`，若该 id 已失效或代际不匹配，事务提交 `FENCED_STALE_RECOMMENDATION` 事件后抛出 `ERR_STALE_RECOMMENDATION_FENCED`，失效 id 在任何并发/迟到记录下都不会恢复为 ACTIVE。

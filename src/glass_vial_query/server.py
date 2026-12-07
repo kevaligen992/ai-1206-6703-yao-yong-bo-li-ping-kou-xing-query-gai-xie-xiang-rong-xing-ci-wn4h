@@ -20,6 +20,9 @@ ROUTE_CATALOG: list[dict[str, str]] = [
     {"method": "POST", "path": "/api/vial/compat/publish", "description": "Optimistic-locked dictionary hot publish with config_hash propagation"},
     {"method": "POST", "path": "/api/vial/compat/rollback", "description": "Rollback compatibility dictionary to historical version and invalidate caches"},
     {"method": "GET", "path": "/api/vial/trace", "description": "Query archived rewrite trees and delamination block tickets with atomic JSON export"},
+    {"method": "POST", "path": "/api/vial/procurement/evidence/submit", "description": "Submit an idempotent material certificate for a procurement number and re-adjudicate recommendations"},
+    {"method": "POST", "path": "/api/vial/procurement/evidence/withdraw", "description": "Withdraw a material certificate; system re-adjudicates which specifications remain recommendable"},
+    {"method": "GET", "path": "/api/vial/procurement/ledger", "description": "Inspect evidence, generation-fenced recommendations, and audit events for one procurement number"},
 ]
 
 
@@ -88,6 +91,11 @@ class VialHttpHandler(BaseHTTPRequestHandler):
                     export_path=export_path,
                 )
                 self._send_json(HTTPStatus.OK, result)
+            elif path == "/api/vial/procurement/ledger":
+                qs = parse_qs(parsed.query)
+                procurement_no = qs.get("procurement_no", [""])[0]
+                result = self.runtime.material_ledger_snapshot(procurement_no)
+                self._send_json(HTTPStatus.OK, result)
             else:
                 self._send_json(
                     HTTPStatus.NOT_FOUND,
@@ -113,11 +121,13 @@ class VialHttpHandler(BaseHTTPRequestHandler):
                 result = self.runtime.rewrite_query(
                     raw_query=body["raw_query"],
                     query_id=str(body.get("query_id", "Q-HTTP")),
+                    procurement_no=body.get("procurement_no"),
                     drug_ph=body.get("drug_ph"),
                     lyophilization=body.get("lyophilization"),
                     autoclave_121c=body.get("autoclave_121c"),
                     requested_stopper_mm=stopper_mm,
                     candidate_logits=[float(x) for x in logits] if logits is not None else None,
+                    presented_recommendation_id=body.get("presented_recommendation_id"),
                 )
                 self._send_json(HTTPStatus.OK, result)
             elif path == "/api/vial/compat/publish":
@@ -125,6 +135,12 @@ class VialHttpHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, result)
             elif path == "/api/vial/compat/rollback":
                 result = self.runtime.rollback_dictionary(body)
+                self._send_json(HTTPStatus.OK, result)
+            elif path == "/api/vial/procurement/evidence/submit":
+                result = self.runtime.submit_material_evidence(body)
+                self._send_json(HTTPStatus.OK, result)
+            elif path == "/api/vial/procurement/evidence/withdraw":
+                result = self.runtime.withdraw_material_evidence(body)
                 self._send_json(HTTPStatus.OK, result)
             else:
                 self._send_json(
